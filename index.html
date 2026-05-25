@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>可视化精确裁剪工具</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.css">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #f4f6f8;
+      color: #1b2430;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 24px;
+      background: #fff;
+      border-bottom: 1px solid #d8dee8;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    .topbar p { margin: 5px 0 0; color: #637083; font-size: 13px; }
+    .status {
+      padding: 8px 12px;
+      border: 1px solid #d8dee8;
+      border-radius: 999px;
+      background: #f9fafc;
+      color: #637083;
+      font-size: 13px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(260px, 330px);
+      gap: 16px;
+      padding: 16px;
+    }
+    .panel {
+      min-width: 0;
+      background: #fff;
+      border: 1px solid #d8dee8;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .side, .preview { padding: 16px; }
+    .section { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid #d8dee8; }
+    .section:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+    .section h2 { margin: 0 0 12px; font-size: 14px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: block; margin-bottom: 6px; color: #637083; font-size: 12px; }
+    input[type="number"], select {
+      width: 100%; min-height: 38px; padding: 8px 10px;
+      border: 1px solid #aeb8c7; border-radius: 6px; outline: none; background: #fff;
+    }
+    input[type="number"]:focus, select:focus { border-color: #1677ff; box-shadow: 0 0 0 3px rgba(22,119,255,.14); }
+    .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn, .preset, .file-btn {
+      min-height: 38px; padding: 8px 11px; border: 1px solid #aeb8c7;
+      border-radius: 6px; background: #fff; color: #1b2430; font-weight: 650;
+    }
+    .btn:hover, .preset:hover, .file-btn:hover { border-color: #1677ff; background: #f4f8ff; }
+    .preset.active { border-color: #1677ff; background: #eaf3ff; color: #0d5ed7; }
+    .file-btn { display: flex; align-items: center; justify-content: center; width: 100%; }
+    #fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+    .note { margin: 10px 0 0; color: #637083; font-size: 12px; line-height: 1.5; }
+    .quality { display: grid; grid-template-columns: 1fr 48px; gap: 10px; align-items: center; }
+    input[type="range"] { width: 100%; accent-color: #1677ff; }
+    .file-list { display: grid; gap: 8px; max-height: 260px; overflow: auto; }
+    .file-item {
+      display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center;
+      width: 100%; padding: 9px 10px; border: 1px solid #d8dee8; border-radius: 6px; background: #fff; text-align: left;
+    }
+    .file-item.active { border-color: #1677ff; background: #f2f7ff; }
+    .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+    .file-state { color: #637083; font-size: 12px; }
+    .file-item.done .file-state { color: #168a54; font-weight: 700; }
+    .empty { min-height: 72px; display: grid; place-items: center; border: 1px dashed #aeb8c7; border-radius: 6px; color: #637083; font-size: 13px; }
+    .crop-panel { display: grid; grid-template-rows: auto minmax(360px, 1fr) auto; min-height: calc(100vh - 116px); }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; padding: 12px; border-bottom: 1px solid #d8dee8; }
+    .metric { padding: 10px; border: 1px solid #d8dee8; border-radius: 6px; background: #f9fafc; }
+    .metric span { display: block; color: #637083; font-size: 12px; }
+    .metric strong { display: block; margin-top: 4px; overflow-wrap: anywhere; font-size: 15px; }
+    .stage-wrap { min-height: 0; padding: 14px; display: grid; place-items: center; background: #e9edf3; overflow: hidden; }
+    .stage { width: 100%; height: 100%; min-height: 320px; display: grid; place-items: center; border: 1px dashed #aeb8c7; border-radius: 8px; background: #f9fafc; overflow: hidden; }
+    .placeholder { display: grid; gap: 10px; justify-items: center; max-width: 420px; padding: 24px; color: #637083; text-align: center; }
+    .placeholder strong { color: #1b2430; font-size: 18px; }
+    .image-box { display: none; width: 100%; height: 100%; }
+    .image-box img { display: block; max-width: 100%; max-height: calc(100vh - 210px); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-top: 1px solid #d8dee8; }
+    .icon { min-width: 42px; }
+    .export { width: 100%; min-height: 46px; border-color: #1677ff; background: #1677ff; color: #fff; font-weight: 800; }
+    .preview-frame {
+      display: grid; place-items: center; width: 100%; aspect-ratio: 854 / 480;
+      border: 1px solid #d8dee8; border-radius: 8px; overflow: hidden;
+      background: repeating-conic-gradient(#eef2f7 0% 25%, transparent 0% 50%) 50% / 18px 18px;
+    }
+    .preview-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .result { display: grid; gap: 8px; padding: 12px; border: 1px solid #d8dee8; border-radius: 8px; background: #f9fafc; color: #637083; font-size: 13px; }
+    .result strong { color: #1b2430; }
+    .nav { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .cropper-modal { background-color: #09111f; opacity: .56; }
+    .cropper-view-box, .cropper-face { outline: 3px solid rgba(255,255,255,.95); }
+    .cropper-line, .cropper-point { background-color: #1677ff; }
+    .toast {
+      position: fixed; right: 18px; bottom: 18px; max-width: min(420px, calc(100vw - 36px));
+      padding: 12px 14px; border-radius: 8px; background: #1f2937; color: #fff; font-size: 13px;
+      opacity: 0; transform: translateY(12px); pointer-events: none; transition: .18s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 1120px) { .layout { grid-template-columns: 300px minmax(0,1fr); } .preview { grid-column: 1 / -1; } }
+    @media (max-width: 780px) { .topbar { align-items: flex-start; flex-direction: column; padding: 16px; } .layout { grid-template-columns: 1fr; padding: 10px; } .grid2, .presets, .metrics { grid-template-columns: 1fr; } .crop-panel { min-height: 70vh; grid-template-rows: auto minmax(300px, 56vh) auto; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div><h1>可视化精确裁剪工具</h1><p>上传图片后拖动裁剪框，导出固定尺寸图片，不拉伸变形。</p></div>
+    <div class="status" id="statusText">等待上传图片</div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel side">
+      <section class="section">
+        <h2>目标尺寸</h2>
+        <div class="grid2">
+          <div><label for="targetWidth">宽度 px</label><input id="targetWidth" type="number" min="1" step="1" value="854"></div>
+          <div><label for="targetHeight">高度 px</label><input id="targetHeight" type="number" min="1" step="1" value="480"></div>
+        </div>
+        <p class="note" id="ratioNote">当前比例：1.7792:1（427:240）</p>
+        <div class="presets" id="presets">
+          <button class="preset active" type="button" data-width="854" data-height="480">854×480</button>
+          <button class="preset" type="button" data-width="1200" data-height="675">1200×675</button>
+          <button class="preset" type="button" data-width="1080" data-height="1080">1080×1080</button>
+          <button class="preset" type="button" data-width="750" data-height="422">750×422</button>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>导出格式</h2>
+        <div class="grid2">
+          <div><label for="formatSelect">格式</label><select id="formatSelect"><option value="image/jpeg" selected>JPG</option><option value="image/png">PNG</option></select></div>
+          <div id="qualityField"><label for="qualityRange">JPG 质量</label><div class="quality"><input id="qualityRange" type="range" min="0.1" max="1" step="0.01" value="0.92"><span id="qualityValue">92%</span></div></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>图片</h2>
+        <label class="file-btn" for="fileInput">选择一张或多张图片</label>
+        <input id="fileInput" type="file" accept="image/*" multiple>
+        <p class="note">多张图片会放进列表，逐张选择、裁剪、导出。</p>
+      </section>
+
+      <section class="section">
+        <h2>待处理列表</h2>
+        <div class="file-list" id="fileList"><div class="empty">还没有图片</div></div>
+      </section>
+    </aside>
+
+    <section class="panel crop-panel">
+      <div class="metrics">
+        <div class="metric"><span>目标尺寸</span><strong id="targetMetric">854×480 px</strong></div>
+        <div class="metric"><span>当前裁剪比例</span><strong id="ratioMetric">1.7792:1 (427:240)</strong></div>
+        <div class="metric"><span>输出尺寸</span><strong id="outputMetric">854×480 px</strong></div>
+      </div>
+      <div class="stage-wrap">
+        <div class="stage">
+          <div class="placeholder" id="placeholder"><strong>先上传图片</strong><span>图片会显示在这里，裁剪框默认居中，并锁定为目标尺寸比例。</span></div>
+          <div class="image-box" id="imageBox"><img id="sourceImage" alt="待裁剪图片"></div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="btn icon" id="zoomIn" type="button" title="放大图片" disabled>＋</button>
+        <button class="btn icon" id="zoomOut" type="button" title="缩小图片" disabled>－</button>
+        <button class="btn icon" id="rotateLeft" type="button" title="向左旋转" disabled>↺</button>
+        <button class="btn icon" id="rotateRight" type="button" title="向右旋转" disabled>↻</button>
+        <button class="btn" id="centerCrop" type="button" disabled>裁剪框居中</button>
+        <button class="btn" id="resetCrop" type="button" disabled>重置当前图</button>
+      </div>
+    </section>
+
+    <aside class="panel preview">
+      <section class="section">
+        <h2>实时预览</h2>
+        <div class="preview-frame" id="previewFrame"><img id="previewImage" alt="裁剪预览"></div>
+        <p class="note">预览内容就是导出时保留的区域。导出像素会严格使用目标宽高。</p>
+      </section>
+      <section class="section">
+        <button class="btn export" id="exportBtn" type="button" disabled>导出当前图片</button>
+        <div class="nav"><button class="btn" id="prevBtn" type="button" disabled>上一张</button><button class="btn" id="nextBtn" type="button" disabled>下一张</button></div>
+      </section>
+      <div class="result" id="resultBox"><strong>导出文件名</strong><span>原文件名_cropped_854x480.jpg</span></div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.6.2/dist/cropper.min.js"></script>
+  <script>
+    const state = { files: [], index: -1, cropper: null, url: '', ready: false, raf: 0 };
+    const $ = (id) => document.getElementById(id);
+    const els = {
+      status: $('statusText'), w: $('targetWidth'), h: $('targetHeight'), ratioNote: $('ratioNote'), presets: $('presets'),
+      format: $('formatSelect'), qualityField: $('qualityField'), quality: $('qualityRange'), qualityValue: $('qualityValue'),
+      fileInput: $('fileInput'), fileList: $('fileList'), placeholder: $('placeholder'), imageBox: $('imageBox'), image: $('sourceImage'),
+      targetMetric: $('targetMetric'), ratioMetric: $('ratioMetric'), outputMetric: $('outputMetric'), previewFrame: $('previewFrame'), previewImage: $('previewImage'),
+      zoomIn: $('zoomIn'), zoomOut: $('zoomOut'), rotateLeft: $('rotateLeft'), rotateRight: $('rotateRight'), centerCrop: $('centerCrop'), resetCrop: $('resetCrop'),
+      exportBtn: $('exportBtn'), prevBtn: $('prevBtn'), nextBtn: $('nextBtn'), resultBox: $('resultBox'), toast: $('toast')
+    };
+
+    function target() {
+      const width = Math.max(1, Math.round(Number(els.w.value) || 1));
+      const height = Math.max(1, Math.round(Number(els.h.value) || 1));
+      return { width, height, ratio: width / height };
+    }
+    function gcd(a, b) { while (b) [a, b] = [b, a % b]; return Math.abs(a) || 1; }
+    function ratioLabel(w, h) { const d = gcd(w, h); return `${w / d}:${h / d}`; }
+    function ratioText(r) { return `${r.toFixed(4)}:1`; }
+    function current() { return state.files[state.index] || null; }
+    function ext() { return els.format.value === 'image/png' ? 'png' : 'jpg'; }
+    function base(name) { return name.replace(/\.[^.]+$/, '') || 'image'; }
+    function fileName(name) { const { width, height } = target(); return `${base(name)}_cropped_${width}x${height}.${ext()}`; }
+    function toast(message) { els.toast.textContent = message; els.toast.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => els.toast.classList.remove('show'), 2400); }
+
+    function updateMetrics() {
+      const { width, height, ratio } = target();
+      const simple = ratioLabel(width, height);
+      els.targetMetric.textContent = `${width}×${height} px`;
+      els.ratioMetric.textContent = `${ratioText(ratio)} (${simple})`;
+      els.outputMetric.textContent = `${width}×${height} px`;
+      els.ratioNote.textContent = `当前比例：${ratioText(ratio)}（${simple}）`;
+      els.previewFrame.style.aspectRatio = `${width} / ${height}`;
+      els.resultBox.innerHTML = `<strong>导出文件名</strong><span>${fileName(current()?.file.name || '原文件名.jpg')}</span>`;
+      document.querySelectorAll('.preset').forEach(btn => btn.classList.toggle('active', Number(btn.dataset.width) === width && Number(btn.dataset.height) === height));
+    }
+
+    function setEnabled(on) {
+      [els.zoomIn, els.zoomOut, els.rotateLeft, els.rotateRight, els.centerCrop, els.resetCrop, els.exportBtn].forEach(btn => btn.disabled = !on);
+      els.prevBtn.disabled = !state.files.length || state.index <= 0;
+      els.nextBtn.disabled = !state.files.length || state.index >= state.files.length - 1;
+    }
+
+    function renderList() {
+      if (!state.files.length) { els.fileList.innerHTML = '<div class="empty">还没有图片</div>'; return; }
+      els.fileList.innerHTML = '';
+      state.files.forEach((item, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `file-item${i === state.index ? ' active' : ''}${item.done ? ' done' : ''}`;
+        btn.innerHTML = `<span class="file-name" title="${item.file.name}">${item.file.name}</span><span class="file-state">${item.done ? '已导出' : `${i + 1}/${state.files.length}`}</span>`;
+        btn.addEventListener('click', () => load(i));
+        els.fileList.appendChild(btn);
+      });
+    }
+
+    function destroyCropper() {
+      if (state.cropper) state.cropper.destroy();
+      if (state.url) URL.revokeObjectURL(state.url);
+      state.cropper = null; state.url = ''; state.ready = false; els.previewImage.removeAttribute('src');
+    }
+
+    function load(i) {
+      const item = state.files[i];
+      if (!item) return;
+      destroyCropper();
+      state.index = i;
+      renderList(); updateMetrics(); setEnabled(false);
+      els.placeholder.style.display = 'none';
+      els.imageBox.style.display = 'block';
+      els.status.textContent = `正在处理：${item.file.name}`;
+      state.url = URL.createObjectURL(item.file);
+      els.image.src = state.url;
+    }
+
+    function centerCropBox() {
+      if (!state.cropper) return;
+      const container = state.cropper.getContainerData();
+      const canvas = state.cropper.getCanvasData();
+      const { ratio } = target();
+      const maxW = Math.min(canvas.width, container.width * .82);
+      const maxH = Math.min(canvas.height, container.height * .82);
+      let width = maxW, height = width / ratio;
+      if (height > maxH) { height = maxH; width = height * ratio; }
+      state.cropper.setCropBoxData({ width, height, left: canvas.left + (canvas.width - width) / 2, top: canvas.top + (canvas.height - height) / 2 });
+      schedulePreview();
+    }
+
+    function createCropper() {
+      if (!window.Cropper) { els.status.textContent = 'Cropper.js 加载失败'; toast('Cropper.js 没有加载成功，请检查网络后刷新。'); return; }
+      state.cropper = new Cropper(els.image, {
+        aspectRatio: target().ratio,
+        viewMode: 1,
+        dragMode: 'move',
+        autoCrop: true,
+        autoCropArea: .82,
+        background: false,
+        responsive: true,
+        restore: false,
+        checkOrientation: true,
+        guides: true,
+        center: true,
+        highlight: false,
+        cropBoxMovable: true,
+        cropBoxResizable: true,
+        toggleDragModeOnDblclick: false,
+        minCropBoxWidth: 48,
+        minCropBoxHeight: 48,
+        ready() { state.ready = true; centerCropBox(); setEnabled(true); updatePreview(); els.status.textContent = `裁剪框已锁定比例：${ratioText(target().ratio)}`; },
+        crop: schedulePreview,
+        zoom: schedulePreview
+      });
+    }
+
+    function schedulePreview() {
+      if (!state.cropper || !state.ready) return;
+      cancelAnimationFrame(state.raf);
+      state.raf = requestAnimationFrame(updatePreview);
+    }
+
+    function croppedCanvas() {
+      const { width, height } = target();
+      return state.cropper.getCroppedCanvas({ width, height, imageSmoothingEnabled: true, imageSmoothingQuality: 'high', fillColor: '#fff' });
+    }
+
+    function updatePreview() {
+      if (!state.cropper || !state.ready) return;
+      const canvas = croppedCanvas();
+      if (!canvas) return;
+      const mime = els.format.value;
+      els.previewImage.src = mime === 'image/png' ? canvas.toDataURL(mime) : canvas.toDataURL(mime, Number(els.quality.value));
+    }
+
+    function applyTarget() {
+      els.w.value = Math.max(1, Math.round(Number(els.w.value) || 1));
+      els.h.value = Math.max(1, Math.round(Number(els.h.value) || 1));
+      updateMetrics();
+      if (state.cropper) { state.cropper.setAspectRatio(target().ratio); centerCropBox(); els.status.textContent = `裁剪比例已更新：${ratioText(target().ratio)}`; }
+    }
+
+    function exportCurrent() {
+      const item = current();
+      if (!item || !state.cropper) { toast('请先选择图片并调整裁剪区域。'); return; }
+      const { width, height } = target();
+      const canvas = croppedCanvas();
+      if (!canvas) { toast('导出失败，请重新选择图片。'); return; }
+      if (canvas.width !== width || canvas.height !== height) { toast(`导出尺寸异常：${canvas.width}×${canvas.height}px`); return; }
+      const mime = els.format.value;
+      canvas.toBlob(blob => {
+        if (!blob) { toast('导出失败，请换一种格式再试。'); return; }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = fileName(item.file.name);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        item.done = true;
+        renderList();
+        els.status.textContent = `已导出：${link.download}`;
+        toast(`已导出 ${width}×${height}px 图片`);
+      }, mime, mime === 'image/png' ? undefined : Number(els.quality.value));
+    }
+
+    els.image.addEventListener('load', createCropper);
+    els.fileInput.addEventListener('change', e => {
+      const images = Array.from(e.target.files).filter(file => file.type.startsWith('image/'));
+      if (!images.length) { toast('请选择图片文件。'); return; }
+      const start = state.files.length;
+      state.files.push(...images.map(file => ({ file, done: false })));
+      renderList();
+      load(start);
+      e.target.value = '';
+      toast(`已加入 ${images.length} 张图片`);
+    });
+    els.presets.addEventListener('click', e => {
+      const btn = e.target.closest('.preset');
+      if (!btn) return;
+      els.w.value = btn.dataset.width;
+      els.h.value = btn.dataset.height;
+      applyTarget();
+    });
+    [els.w, els.h].forEach(input => {
+      input.addEventListener('change', applyTarget);
+      input.addEventListener('blur', applyTarget);
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') input.blur(); });
+    });
+    els.format.addEventListener('change', () => { els.qualityField.style.display = els.format.value === 'image/jpeg' ? 'block' : 'none'; updateMetrics(); schedulePreview(); });
+    els.quality.addEventListener('input', () => { els.qualityValue.textContent = `${Math.round(Number(els.quality.value) * 100)}%`; schedulePreview(); });
+    els.zoomIn.addEventListener('click', () => state.cropper?.zoom(.1));
+    els.zoomOut.addEventListener('click', () => state.cropper?.zoom(-.1));
+    els.rotateLeft.addEventListener('click', () => { state.cropper?.rotate(-90); setTimeout(centerCropBox, 80); });
+    els.rotateRight.addEventListener('click', () => { state.cropper?.rotate(90); setTimeout(centerCropBox, 80); });
+    els.centerCrop.addEventListener('click', centerCropBox);
+    els.resetCrop.addEventListener('click', () => { state.cropper?.reset(); state.cropper?.setAspectRatio(target().ratio); setTimeout(centerCropBox, 80); });
+    els.exportBtn.addEventListener('click', exportCurrent);
+    els.prevBtn.addEventListener('click', () => load(state.index - 1));
+    els.nextBtn.addEventListener('click', () => load(state.index + 1));
+    window.addEventListener('resize', () => state.cropper && setTimeout(schedulePreview, 120));
+    updateMetrics();
+    setEnabled(false);
+  </script>
+</body>
+</html>
